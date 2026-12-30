@@ -57,7 +57,8 @@ func (c *Client) UpdateUser(
 }
 
 // UpdateUserAttributes updates only the attributes set in the request. The path
-// has no fields projection because the response must include the approval limits.
+// has no fields projection because the response must include the attributes that
+// Coupa can ignore. It needs the core.user.write scope, already in ScopesReadWrite.
 // https://docs.coupa.com/en/developer-documentation/the-coupa-core-api/resources/reference-data-resources/users-api-users
 func (c *Client) UpdateUserAttributes(
 	ctx context.Context,

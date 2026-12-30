@@ -8,6 +8,7 @@ import (
 	"github.com/conductorone/baton-coupa/pkg/connector/client"
 	config "github.com/conductorone/baton-sdk/pb/c1/config/v1"
 	v2 "github.com/conductorone/baton-sdk/pb/c1/connector/v2"
+	"github.com/conductorone/baton-sdk/pkg/actions"
 	"github.com/conductorone/baton-sdk/pkg/annotations"
 	"github.com/grpc-ecosystem/go-grpc-middleware/logging/zap/ctxzap"
 	"go.uber.org/zap"
@@ -42,9 +43,13 @@ var updateUserAction = &v2.BatonActionSchema{
 		{
 			Name:        argUserID,
 			DisplayName: "User ID",
-			Description: "The numeric ID of the user to update",
-			Field:       &config.Field_StringField{},
-			IsRequired:  true,
+			Description: "The Coupa user to update",
+			Field: &config.Field_ResourceIdField{
+				ResourceIdField: &config.ResourceIdField{
+					Rules: &config.ResourceIDRules{AllowedResourceTypeIds: []string{userResourceType.Id}},
+				},
+			},
+			IsRequired: true,
 		},
 		stringArgument(argManagerLogin, "Manager login", "Login of the user's manager in Coupa"),
 		stringArgument(argEmployeeNumber, "Employee number", "Employee number, unique in Coupa"),
@@ -183,12 +188,44 @@ func nonEmptyValues(object *structpb.Struct) map[string]any {
 	return values
 }
 
+// updateUserID reads user_id: a reference to a user resource, a text ID or a
+// number. enable_user and disable_user accept only the text ID.
+func updateUserID(args *structpb.Struct) (int, error) {
+	value, ok := userFields(args.GetFields()).lookup(argUserID)
+	if !ok {
+		return 0, invalidField(argUserID, "is required")
+	}
+
+	if id, ok := positiveInteger(value); ok {
+		return id, nil
+	}
+	if id, ok := positiveIntegerText(strings.TrimSpace(value.GetStringValue())); ok {
+		return id, nil
+	}
+	if value.GetStructValue() == nil {
+		return 0, invalidField(argUserID, "must be a Coupa user or a positive integer ID")
+	}
+
+	reference, ok := actions.GetResourceIDArg(args, argUserID)
+	if !ok {
+		return 0, invalidField(argUserID, `must have "resource_type_id" and "resource_id" as text`)
+	}
+	if reference.GetResourceType() != userResourceType.Id {
+		return 0, invalidField(argUserID, fmt.Sprintf("must refer to a resource of type %q, not %q", userResourceType.Id, reference.GetResourceType()))
+	}
+	id, ok := positiveIntegerText(strings.TrimSpace(reference.GetResource()))
+	if !ok {
+		return 0, invalidField(argUserID, `"resource_id" must be a positive integer ID`)
+	}
+	return id, nil
+}
+
 func (c *Connector) updateUser(ctx context.Context, args *structpb.Struct) (*structpb.Struct, annotations.Annotations, error) {
 	l := ctxzap.Extract(ctx)
 
-	userIdStr, userIdInt, err := extractAndValidateUserId(args)
+	userID, err := updateUserID(args)
 	if err != nil {
-		return nil, nil, status.Errorf(codes.InvalidArgument, "baton-coupa: %v", err)
+		return nil, nil, err
 	}
 
 	known := make(map[string]struct{}, len(updateUserAction.GetArguments()))
@@ -204,17 +241,17 @@ func (c *Connector) updateUser(ctx context.Context, args *structpb.Struct) (*str
 		return nil, nil, err
 	}
 
-	l.Debug("updating user", zap.String("userId", userIdStr), zap.Strings("arguments", set))
+	l.Debug("updating user", zap.Int("userId", userID), zap.Strings("arguments", set))
 
 	annos := annotations.New()
-	response, rateLimit, err := c.client.UpdateUserAttributes(ctx, userIdInt, request)
+	response, rateLimit, err := c.client.UpdateUserAttributes(ctx, userID, request)
 	annos.WithRateLimiting(rateLimit)
 	if err != nil {
-		l.Error("failed to update user", zap.String("userId", userIdStr), zap.Error(err))
-		return nil, annos, fmt.Errorf("baton-coupa: failed to update user %s: %w", userIdStr, err)
+		l.Error("failed to update user", zap.Int("userId", userID), zap.Error(err))
+		return nil, annos, fmt.Errorf("baton-coupa: failed to update user %d: %w", userID, err)
 	}
 
-	if err := updateResultError(userIdStr, request, response, len(set)); err != nil {
+	if err := updateResultError(userID, request, response, len(set)); err != nil {
 		return nil, annos, err
 	}
 
@@ -223,9 +260,10 @@ func (c *Connector) updateUser(ctx context.Context, args *structpb.Struct) (*str
 
 // updateResultError reports the attributes that Coupa ignored, or may have
 // ignored, in an update it accepted. It returns nil when the response shows
-// every requested approval limit and the requested Purchasing license.
+// every requested approval limit, the requested Purchasing license and every
+// requested custom field name.
 func updateResultError(
-	userID string,
+	userID int,
 	request *client.UpdateUserAttributesRequest,
 	response *client.UpdateUserAttributesResponse,
 	setCount int,
@@ -266,12 +304,27 @@ func updateResultError(
 		}
 	}
 
+	if len(request.CustomFields) > 0 {
+		missing, ok := missingCustomFields(request.CustomFields, response.CustomFields)
+		switch {
+		case !ok:
+			problems = append(problems, fmt.Sprintf("could not confirm %s because the Coupa response does not include them", argCustomFields))
+			affected++
+		case len(missing) > 0:
+			problems = append(problems, fmt.Sprintf("Coupa ignored these %s, check that the names exist in Coupa: %s", argCustomFields, strings.Join(missing, ", ")))
+			// With at least one existing name, the argument is also part of the accepted rest.
+			if len(missing) == len(request.CustomFields) {
+				affected++
+			}
+		}
+	}
+
 	if len(problems) == 0 {
 		return nil
 	}
-	// Accepted is not the same as applied: Coupa also ignores unknown custom fields.
+	// Accepted, not applied: the values of the other fields are not compared.
 	if setCount > affected {
 		problems = append(problems, "Coupa accepted the rest of the call")
 	}
-	return status.Errorf(codes.FailedPrecondition, "baton-coupa: update of user %s: %s", userID, strings.Join(problems, "; "))
+	return status.Errorf(codes.FailedPrecondition, "baton-coupa: update of user %d: %s", userID, strings.Join(problems, "; "))
 }

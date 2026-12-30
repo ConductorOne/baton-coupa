@@ -255,6 +255,13 @@ func TestCreateAccountWarnings(t *testing.T) {
 		{"purchasing off applied", map[string]any{"purchasing-user": false}, created + `,"purchasing-user":false}`, nil},
 		{"purchasing not requested", nil, created + `,"purchasing-user":true}`, nil},
 		{
+			"ignored custom fields, without their values",
+			map[string]any{"custom-fields": map[string]any{"cost_center": "secret", "blank": "secret", "nope": "secret", "Cost-Center": "secret"}},
+			created + `,"custom-fields":{"cost-center":"x","blank":""}}`,
+			[]string{`Coupa ignored some custom fields; check that the names exist in Coupa","user_id":5,"custom_fields":["Cost-Center","nope"]`},
+		},
+		{"custom fields missing from the response", map[string]any{"custom-fields": map[string]any{"nope": "x"}}, created + `}`, nil},
+		{
 			"ignored and unconfirmed limits",
 			map[string]any{
 				"invoice-approval-limit": map[string]any{"name": "Nope"}, "expense-approval-limit": map[string]any{"name": "Director"},
@@ -310,7 +317,8 @@ func TestUpdateUserBody(t *testing.T) {
 				"invoice_approval_limit": amountLimit(5000, "USD"), "requisition_approval_limit": map[string]any{"name": "5,000.00 USD"},
 				"purchasing_user": true, "custom_fields": map[string]any{"cost-center": "CC-1", "remote": false, "desk": 0, "blank": " ", "null": nil},
 			},
-			`{"id":42,"purchasing-user":true,"expense-approval-limit":` + directorLimit + `,"invoice-approval-limit":` + directorLimit + `,"requisition-approval-limit":` + directorLimit + `}`,
+			`{"id":42,"purchasing-user":true,"custom-fields":{"cost-center":"CC-1","remote":false,"desk":"0.0"},` +
+				`"expense-approval-limit":` + directorLimit + `,"invoice-approval-limit":` + directorLimit + `,"requisition-approval-limit":` + directorLimit + `}`,
 			`{"manager":{"login":"jane"},"employee-number":"E1","default-currency":{"code":"CAD"},"default-account-type":{"name":"Corporate"},` +
 				`"default-address":{"id":7},"employee-payment-channel":"ERP","expense-approval-limit":{"name":"Director"},` +
 				`"invoice-approval-limit":{"amount":5000,"currency":{"code":"USD"}},"requisition-approval-limit":{"name":"5,000.00 USD"},` +
@@ -328,6 +336,12 @@ func TestUpdateUserBody(t *testing.T) {
 			map[string]any{"manager_login": "", "default_currency": " ", "default_address": nil, "custom_fields": map[string]any{}, "employee_number": "E1"},
 			`{"id":42}`,
 			`{"employee-number":"E1"}`,
+		},
+		{
+			"custom field names with underscores or hyphens, one still blank in Coupa",
+			map[string]any{"custom_fields": map[string]any{"cost_center": "CC-1", "desk-number": 42, "qa-text": "x"}},
+			`{"id":42,"custom-fields":{"cost-center":"CC-1","desk-number":"42.0","qa-text":"","other":""}}`,
+			`{"custom-fields":{"cost_center":"CC-1","desk-number":42,"qa-text":"x"}}`,
 		},
 		{
 			"purchasing not requested",
@@ -381,9 +395,6 @@ func TestUpdateUserRejectsInvalidArguments(t *testing.T) {
 		"no fields":           {"user_id": "42"},
 		"only blank fields":   {"user_id": "42", "manager_login": " ", "custom_fields": map[string]any{"cost-center": ""}},
 		"only unknown fields": {"user_id": "42", "manager": "jane"},
-		"no user":             {"employee_number": "E1"},
-		"login as user":       {"user_id": "john", "employee_number": "E1"},
-		"negative user":       {"user_id": "-1", "employee_number": "E1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := c.updateUser(context.Background(), profile(t, args))
@@ -395,6 +406,48 @@ func TestUpdateUserRejectsInvalidArguments(t *testing.T) {
 
 	requests, _ := fake.recorded()
 	require.Empty(t, requests)
+}
+
+func TestUpdateUserID(t *testing.T) {
+	reference := func(resourceType, resource any) map[string]any {
+		return map[string]any{"resource_type_id": resourceType, "resource_id": resource}
+	}
+	tests := []struct {
+		name        string
+		userID      any
+		expectedErr string
+	}{
+		{"text", "42", ""},
+		{"number", 42, ""},
+		{"reference", reference("user", "42"), ""},
+		{"null", nil, "user_id is required"},
+		{"blank", " ", "must be a Coupa user or a positive integer ID"},
+		{"login", "john", "must be a Coupa user or a positive integer ID"},
+		{"negative text", "-1", "must be a Coupa user or a positive integer ID"},
+		{"zero", 0, "must be a Coupa user or a positive integer ID"},
+		{"decimal", 42.5, "must be a Coupa user or a positive integer ID"},
+		{"boolean", true, "must be a Coupa user or a positive integer ID"},
+		{"list", []any{"42"}, "must be a Coupa user or a positive integer ID"},
+		{"other resource type", reference("role", "42"), `must refer to a resource of type "user", not "role"`},
+		{"reference to a login", reference("user", "john"), `"resource_id" must be a positive integer ID`},
+		{"reference without type", map[string]any{"resource_id": "42"}, `must have "resource_type_id" and "resource_id" as text`},
+		{"reference with a numeric ID", reference("user", 42), `must have "resource_type_id" and "resource_id" as text`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			c, fake := newFakeCoupa(t, http.StatusOK, `{"id":42}`)
+			_, _, err := c.updateUser(context.Background(), profile(t, map[string]any{"user_id": test.userID, "employee_number": "E1"}))
+			requests, writes := fake.recorded()
+			if test.expectedErr != "" {
+				require.Equal(t, codes.InvalidArgument, status.Code(err))
+				require.ErrorContains(t, err, test.expectedErr)
+				require.Empty(t, requests)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, []string{`PUT /api/users/42 {"employee-number":"E1"}`}, writes)
+		})
+	}
 }
 
 func TestUpdateUserReportsIgnoredAttributes(t *testing.T) {
@@ -465,6 +518,41 @@ func TestUpdateUserReportsIgnoredAttributes(t *testing.T) {
 			[]string{"did not apply"},
 		},
 		{
+			"one good and one ignored custom field",
+			map[string]any{"custom_fields": map[string]any{"cost_center": "CC-1", "nope": "x"}},
+			`{"id":42,"custom-fields":{"cost-center":"CC-1"}}`,
+			[]string{"ignored these custom_fields", "exist in Coupa: nope", "Coupa accepted the rest of the call"},
+			[]string{"cost_center", "could not confirm"},
+		},
+		{
+			"custom field in the wrong case",
+			map[string]any{"custom_fields": map[string]any{"QA-Text": "x"}},
+			`{"id":42,"custom-fields":{"qa-text":""}}`,
+			[]string{"exist in Coupa: QA-Text"},
+			[]string{"rest of the call"},
+		},
+		{
+			"custom fields missing from the response",
+			map[string]any{"custom_fields": map[string]any{"cost-center": "CC-1"}, "employee_number": "E1"},
+			`{"id":42}`,
+			[]string{"could not confirm custom_fields", "Coupa accepted the rest of the call"},
+			[]string{"ignored"},
+		},
+		{
+			"null custom fields in the response",
+			map[string]any{"custom_fields": map[string]any{"cost-center": "CC-1"}},
+			`{"id":42,"custom-fields":null}`,
+			[]string{"could not confirm custom_fields"},
+			[]string{"ignored", "rest of the call"},
+		},
+		{
+			"limit, purchasing and custom field in one error",
+			map[string]any{"purchasing_user": false, "invoice_approval_limit": map[string]any{"name": "Nope"}, "custom_fields": map[string]any{"b": 1, "a": 1}},
+			`{"id":42,"purchasing-user":true,"custom-fields":{},"invoice-approval-limit":` + directorLimit + `}`,
+			[]string{"did not apply invoice_approval_limit", "did not apply purchasing_user", "exist in Coupa: a, b"},
+			[]string{"rest of the call"},
+		},
+		{
 			"purchasing and a limit in one error",
 			map[string]any{"purchasing_user": false, "invoice_approval_limit": map[string]any{"name": "Nope"}},
 			`{"id":42,"purchasing-user":true}`,
@@ -518,9 +606,10 @@ func TestUpdateUserSchema(t *testing.T) {
 		kinds[argument.GetName()] = argument.GetField()
 		require.Equal(t, argument.GetName() == "user_id", argument.GetIsRequired())
 	}
+	user := &config.Field_ResourceIdField{ResourceIdField: &config.ResourceIdField{Rules: &config.ResourceIDRules{AllowedResourceTypeIds: []string{"user"}}}}
 	text, object := &config.Field_StringField{}, &config.Field_StringMapField{}
 	require.Equal(t, map[string]any{
-		"user_id": text, "manager_login": text, "employee_number": text, "default_currency": text, "default_account_type": text,
+		"user_id": user, "manager_login": text, "employee_number": text, "default_currency": text, "default_account_type": text,
 		"default_address": object, "employee_payment_channel": text, "expense_approval_limit": object, "invoice_approval_limit": object,
 		"requisition_approval_limit": object, "purchasing_user": &config.Field_BoolField{}, "custom_fields": object,
 	}, kinds)

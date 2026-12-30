@@ -163,8 +163,8 @@ func (f userFields) approvalLimit(key string) (*client.ApprovalLimitReference, e
 	}, nil
 }
 
-// references reads a list of IDs and, if allowNames is set, names. C1 sends the
-// items of a list field as text, so a text made only of digits is an ID.
+// references reads a list of IDs and, if allowNames is set, names. The schema
+// declares a list of text, so a text made only of digits is an ID.
 func (f userFields) references(key string, allowNames bool) ([]client.ObjectReference, error) {
 	value, ok := f.lookup(key)
 	if !ok {
@@ -192,8 +192,8 @@ func (f userFields) references(key string, allowNames bool) ([]client.ObjectRefe
 			return nil, invalidField(key, reason)
 		}
 		if isDigits(text) {
-			id, err := strconv.Atoi(text)
-			if err != nil || id <= 0 {
+			id, ok := positiveIntegerText(text)
+			if !ok {
 				return nil, invalidField(key, reason)
 			}
 			references = append(references, client.ObjectReference{ID: id})
@@ -217,6 +217,14 @@ func positiveInteger(value *structpb.Value) (int, bool) {
 		return 0, false
 	}
 	return int(number), true
+}
+
+func positiveIntegerText(text string) (int, bool) {
+	if !isDigits(text) {
+		return 0, false
+	}
+	number, err := strconv.Atoi(text)
+	return number, err == nil && number > 0
 }
 
 func isDigits(text string) bool {
@@ -243,6 +251,32 @@ func responseFlag(raw json.RawMessage) *bool {
 		return nil
 	}
 	return flag
+}
+
+// missingCustomFields returns, sorted, the requested custom field names that are
+// not in the custom-fields object of a user response. Coupa lists every existing
+// field there, blank ones included, and ignores the other names with a 200. It
+// takes underscores for hyphens, but names are case-sensitive. The second result
+// is false when the response has no such object.
+func missingCustomFields(requested map[string]any, raw json.RawMessage) ([]string, bool) {
+	var fields map[string]json.RawMessage
+	if len(raw) == 0 || json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return nil, false
+	}
+	hyphenated := func(name string) string { return strings.ReplaceAll(name, "_", "-") }
+
+	existing := make(map[string]struct{}, len(fields))
+	for name := range fields {
+		existing[hyphenated(name)] = struct{}{}
+	}
+	var missing []string
+	for name := range requested {
+		if _, ok := existing[hyphenated(name)]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	slices.Sort(missing)
+	return missing, true
 }
 
 // limitCheck pairs a requested approval limit with the one Coupa returned.

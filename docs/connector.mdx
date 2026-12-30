@@ -99,16 +99,16 @@ Mappings in C1 are expressions. Wrap text constants in quotes; booleans and numb
 | Roles | `["10", "10009"]` |
 | Content groups | `["1", "Everyone"]` |
 
-An approval limit takes either `name`, or `amount` and `currency`, but not both. An address takes either `id` or `name`. Write the items of **Roles** and **Content groups** as text. An item made only of digits is an ID.
+An approval limit takes either `name`, or `amount` and `currency`, but not both. An address takes either `id` or `name`. An empty value inside one of these maps, such as `{"name": ""}`, is an error, not an unmapped field. Write the items of **Roles** and **Content groups** as text. An item made only of digits is an ID.
 
 #### How Coupa applies some values
 
 - **License flags.** If an account would be created with no license at all — for example, with **Purchasing user**, **Invoicing user**, and **Sourcing user** all mapped to `false` — Coupa assigns the Purchasing license anyway. To create a user without Purchasing, map at least one other license flag to `true`, such as **Expense user**. If you mapped **Purchasing user** to `false` and Coupa assigned the license, the connector logs a warning.
-- **Custom field names.** Coupa accepts either the hyphenated or the underscore form of a custom field name (for example `cost-center` or `cost_center`) and reports it in the hyphenated form. A name that doesn't match an existing custom user field is ignored without an error, so check the spelling against an existing user's `custom-fields` in the Coupa Users API.
+- **Custom field names.** Coupa accepts either the hyphenated or the underscore form of a custom field name (for example `cost-center` or `cost_center`) and reports it in the hyphenated form. Names are case-sensitive. Coupa ignores a name that doesn't match an existing custom user field: the account is still created, and the connector logs a warning with the ignored names when Coupa's response lists the custom fields. Check the spelling against an existing user's `custom-fields` in the Coupa Users API.
 - **Approval limits.** Coupa accepts a request with a limit name that doesn't exist, ignores the limit, and applies the other fields. The connector compares the limits in Coupa's response with the requested ones. If they differ, or if the response doesn't include the limit, the account is still created and the connector logs a warning with the names of the fields.
 - **Approval limit names that are amounts.** A name such as `5,000.00 USD` can select a limit that has that amount and another name, such as `Director`. The connector treats that limit as applied.
 - **Integer custom fields** are returned by Coupa as decimal strings, for example `"42.0"`.
-- **Rejected values.** If Coupa rejects a value — an authentication method your instance doesn't enable, or an account type, currency, manager, department, or address that doesn't exist — the account isn't created and the connector returns Coupa's error message, for example `Authentication Method must be one of Coupa Credentials`.
+- **Rejected values.** If Coupa rejects a value — an authentication method your instance doesn't enable, or an account type, currency, manager, department, or address that doesn't exist — the account isn't created and the connector returns Coupa's error message, for example `Authentication Method must be one of Coupa Credentials`. An address name that doesn't exist is rejected with an error about missing City, Country, Postal Code, and Line 1.
 
 ### Connector actions
 
@@ -126,7 +126,7 @@ Only the fields you map are sent to Coupa. The others keep their value. The acti
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `user_id` | string, required | The Coupa user's numeric ID, the `id` field on `/api/users` |
+| `user_id` | user, required | The Coupa user to update: a user reference, or the user's numeric Coupa ID as text, such as `"42"`. The Coupa ID is the `id` field on `/api/users` |
 | `manager_login` | string | Login of the user's manager in Coupa |
 | `employee_number` | string | Employee number, unique in Coupa |
 | `default_currency` | string | ISO currency code, such as `"CAD"` |
@@ -139,13 +139,14 @@ Only the fields you map are sent to Coupa. The others keep their value. The acti
 | `purchasing_user` | boolean | Whether the user has the Purchasing license |
 | `custom_fields` | map | Custom user field names and values, such as `{"cost-center": "CC-100"}`. Custom fields that are not in the map keep their value |
 
-- **Empty values.** An empty text, also inside `custom_fields`, leaves the attribute unchanged. The action cannot clear an attribute.
+- **User ID in automation expressions.** To pass a Coupa ID from an expression, use the reference form: `{"resource_type_id": "user", "resource_id": "42"}`. C1 reads a plain text value in an expression as the ID of a C1 account, not as a Coupa ID.
+- **Empty values.** An empty text, also inside `custom_fields`, leaves the attribute unchanged. The action cannot clear an attribute. An empty value inside an address or approval limit map, such as `{"name": ""}`, is an error.
 - **Invalid values.** A value of the wrong type or shape, or a call with no field to change, fails and nothing is sent to Coupa.
-- **Rejected values.** If Coupa rejects a value, such as a manager that doesn't exist, the action fails with Coupa's error message and no field changes.
+- **Rejected values.** If Coupa rejects a value, such as a manager that doesn't exist, the action fails with Coupa's error message and no field changes. An address name that doesn't exist is rejected with an error about missing City, Country, Postal Code, and Line 1.
 - **Approval limits.** If Coupa ignores an approval limit, the action fails with an error that names the limit. If Coupa's response doesn't include the limit, the error says that the limit could not be confirmed. In both cases, check that the limit exists in Coupa.
 - **Purchasing license.** Coupa keeps the Purchasing license when the user has no other license. If you map `purchasing_user` to `false` for such a user, the action fails with an error that explains it.
-- **Rest of the call.** When the action fails because of an approval limit or `purchasing_user`, Coupa has already accepted the other fields in the call.
-- **Custom field names.** A custom field name that doesn't exist in Coupa is ignored without an error. Check the spelling against an existing user's `custom-fields` in the Coupa Users API.
+- **Rest of the call.** When the action fails because of an approval limit, `purchasing_user`, or `custom_fields`, Coupa has already accepted the other fields in the call.
+- **Custom field names.** Coupa ignores a custom field name that doesn't exist. The action then fails with an error that names the ignored custom fields. If Coupa's response doesn't list the custom fields, the error says that they could not be confirmed. Names are case-sensitive, and underscores and hyphens are equivalent. Check the spelling against an existing user's `custom-fields` in the Coupa Users API.
 
 ## Gather Coupa credentials
 

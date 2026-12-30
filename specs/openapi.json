@@ -85,7 +85,7 @@
       "put": {
         "summary": "Update a Coupa user",
         "operationId": "updateUser",
-        "description": "Updates status, user attributes, roles, user groups, licenses, account groups, or content groups. Attributes that are not in the body keep their value. The fields query parameter selects the response projection; without it the response includes the license flags and the approval limits that are set.",
+        "description": "Updates status, user attributes, roles, user groups, licenses, account groups, or content groups. Attributes that are not in the body keep their value. The fields query parameter selects the response projection; without it the response includes the license flags, the custom fields and the approval limits that are set.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "user_id", "in": "path", "required": true, "schema": { "type": "integer" } },
@@ -260,6 +260,7 @@
           "fullname": { "type": "string" },
           "active": { "type": "boolean" },
           "purchasing-user": { "type": "boolean" },
+          "custom-fields": { "type": "object", "additionalProperties": true },
           "expense-self-approval-limit": { "$ref": "#/components/schemas/ApprovalLimit" },
           "expense-approval-limit": { "$ref": "#/components/schemas/ApprovalLimit" },
           "invoice-approval-limit": { "$ref": "#/components/schemas/ApprovalLimit" },

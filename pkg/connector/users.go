@@ -472,6 +472,11 @@ func (o *userBuilder) CreateAccount(
 			zap.Int("user_id", userResponse.ID), zap.Strings("fields", []string{accountFieldPurchasingUser}))
 	}
 
+	if missing, _ := missingCustomFields(createReq.CustomFields, userResponse.CustomFields); len(missing) > 0 {
+		l.Warn("baton-coupa: user created, but Coupa ignored some custom fields; check that the names exist in Coupa",
+			zap.Int("user_id", userResponse.ID), zap.Strings("custom_fields", missing))
+	}
+
 	// Create the resource for the newly created user
 	newUser := &client.User{
 		ID:       userResponse.ID,

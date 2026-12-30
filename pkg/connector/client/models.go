@@ -237,10 +237,29 @@ type UpdateUserAttributesRequest struct {
 // UpdateUserAttributesResponse holds the part of the updated user that tells
 // whether Coupa applied the attributes that it can ignore with a 200.
 type UpdateUserAttributesResponse struct {
-	// PurchasingUser is raw for the same reason as the approval limits.
+	// Raw for the same reason as the approval limits.
 	PurchasingUser json.RawMessage `json:"purchasing-user"`
+	CustomFields   json.RawMessage `json:"custom-fields"`
 
 	ApprovalLimitsResponse
+}
+
+// ApprovalLimitReference points at a Coupa approval limit, either by name or by
+// amount and currency. Amount is a json.Number so that it is sent as written.
+type ApprovalLimitReference struct {
+	Name     string             `json:"name,omitempty"`
+	Amount   json.Number        `json:"amount,omitempty"`
+	Currency *CurrencyReference `json:"currency,omitempty"`
+}
+
+// ApprovalLimitsResponse carries the approval limits of a user response. They
+// are kept raw because the write has already happened when they are read: an
+// unexpected shape must not turn a successful write into a decoding error.
+type ApprovalLimitsResponse struct {
+	ExpenseSelfApprovalLimit json.RawMessage `json:"expense-self-approval-limit"`
+	ExpenseApprovalLimit     json.RawMessage `json:"expense-approval-limit"`
+	InvoiceApprovalLimit     json.RawMessage `json:"invoice-approval-limit"`
+	RequisitionApprovalLimit json.RawMessage `json:"requisition-approval-limit"`
 }
 
 // ObjectReference points at a Coupa object by ID or by name.
@@ -271,8 +290,9 @@ type CreateUserResponse struct {
 	Fullname  string `json:"fullname"`
 	Active    bool   `json:"active"`
 
-	// PurchasingUser is raw for the same reason as the approval limits.
+	// Raw for the same reason as the approval limits.
 	PurchasingUser json.RawMessage `json:"purchasing-user"`
+	CustomFields   json.RawMessage `json:"custom-fields"`
 
 	ApprovalLimitsResponse
 }

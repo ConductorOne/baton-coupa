@@ -7,24 +7,6 @@ import (
 	"strings"
 )
 
-// ApprovalLimitReference points at a Coupa approval limit, either by name or by
-// amount and currency. Amount is a json.Number so that it is sent as written.
-type ApprovalLimitReference struct {
-	Name     string             `json:"name,omitempty"`
-	Amount   json.Number        `json:"amount,omitempty"`
-	Currency *CurrencyReference `json:"currency,omitempty"`
-}
-
-// ApprovalLimitsResponse carries the approval limits of a user response. They
-// are kept raw because the write has already happened when they are read: an
-// unexpected shape must not turn a successful write into a decoding error.
-type ApprovalLimitsResponse struct {
-	ExpenseSelfApprovalLimit json.RawMessage `json:"expense-self-approval-limit"`
-	ExpenseApprovalLimit     json.RawMessage `json:"expense-approval-limit"`
-	InvoiceApprovalLimit     json.RawMessage `json:"invoice-approval-limit"`
-	RequisitionApprovalLimit json.RawMessage `json:"requisition-approval-limit"`
-}
-
 // ApprovalLimitOutcome says what a user response tells about a requested limit.
 type ApprovalLimitOutcome int
 

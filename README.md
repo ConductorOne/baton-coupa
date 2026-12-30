@@ -107,7 +107,7 @@ Updates attributes of an existing user account in Coupa. Attributes that are not
 **Action Name:** `update_user`
 
 **Arguments** (at least one besides `user_id`):
-- `user_id` (required, string): The Coupa user's numeric ID, as in `enable_user`
+- `user_id` (required, user resource): The Coupa user's numeric ID as text (`"42"`) or as a number (`42`), or a reference to a synced user: `{"resource_type_id": "user", "resource_id": "42"}`
 - `manager_login` (string): Login of the user's manager in Coupa
 - `employee_number` (string)
 - `default_currency` (string): ISO currency code
@@ -122,12 +122,13 @@ Updates attributes of an existing user account in Coupa. Attributes that are not
 - `success` (boolean): `true` if the user was successfully updated
 
 Coupa can accept a request and ignore part of it:
-- If it does not apply an approval limit or `purchasing_user`, or its response does not confirm them, the action returns an error that names the field. Coupa has already accepted the rest of the call. `purchasing_user: false` is not applied when the user has no other license.
-- A custom field name that does not exist is ignored without an error.
+- If it does not apply an approval limit, `purchasing_user` or a custom field, or its response does not confirm them, the action returns an error that names the field. Coupa has already accepted the rest of the call. `purchasing_user: false` is not applied when the user has no other license.
+- A custom field name that does not exist is not applied. Names are case-sensitive, and underscores and hyphens are equivalent.
 
 **Example:**
 ```bash
 baton-coupa --invoke-action update_user --invoke-action-args='{"user_id":"42","manager_login":"jane.manager","invoice_approval_limit":{"name":"Director"}}'
+baton-coupa --invoke-action update_user --invoke-action-args='{"user_id":{"resource_type_id":"user","resource_id":"42"},"purchasing_user":true}'
 ```
 
 # Contributing, Support and Issues
