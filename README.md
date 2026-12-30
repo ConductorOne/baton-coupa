@@ -60,8 +60,10 @@ and add the `core.accounting.read` scope to your Coupa OAuth client.
 Grant, revoke and account creation require the `--provisioning` flag (`BATON_PROVISIONING`).
 
 Account creation supports names, email and login, SSO and employee identifiers, manager login,
-Purchasing/Invoicing/Sourcing license flags, account security and authentication settings,
-locale, default account type and currency, and instance-specific custom fields.
+Purchasing/Invoicing/Sourcing/Expense license flags, account security and authentication settings,
+locale, default account type and currency, department, default address, employee payment channel,
+approval limits, roles, content groups, and instance-specific custom fields. The exact field keys
+are in [docs/connector.mdx](./docs/connector.mdx).
 
 # Actions
 
@@ -97,6 +99,33 @@ Disables an active user account in Coupa.
 **Example:**
 ```bash
 baton-coupa --invoke-action disable_user --invoke-action-args='{"user_id":"42"}'
+```
+
+## Update User
+Updates attributes of an existing user account in Coupa. Attributes that are not provided, or that are an empty text, keep their value.
+
+**Action Name:** `update_user`
+
+**Arguments** (at least one besides `user_id`):
+- `user_id` (required, string): The Coupa user's numeric ID, as in `enable_user`
+- `manager_login` (string): Login of the user's manager in Coupa
+- `employee_number` (string)
+- `default_currency` (string): ISO currency code
+- `default_account_type` (string): Name of the Coupa account type
+- `default_address` (map): `{"id": 7}` or `{"name": "HQ"}`
+- `employee_payment_channel` (string): `ERP` or `CoupaPay`
+- `expense_approval_limit`, `invoice_approval_limit`, `requisition_approval_limit` (map): `{"name": "Director"}` or `{"amount": 25000, "currency": {"code": "USD"}}`
+- `purchasing_user` (boolean)
+- `custom_fields` (map): Custom user field names and values
+
+**Returns:**
+- `success` (boolean): `true` if the user was successfully updated
+
+Coupa accepts a request with an approval limit that it does not apply. In that case the action returns an error that names the limit; the other fields in the call were applied.
+
+**Example:**
+```bash
+baton-coupa --invoke-action update_user --invoke-action-args='{"user_id":"42","manager_login":"jane.manager","invoice_approval_limit":{"name":"Director"}}'
 ```
 
 # Contributing, Support and Issues

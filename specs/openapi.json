@@ -3,7 +3,7 @@
   "info": {
     "title": "Coupa API surface used by baton-coupa",
     "version": "1.0.0",
-    "description": "Connector-scoped contract derived from baton-coupa client request sites and Coupa API documentation, accessed 2026-09-17.",
+    "description": "Connector-scoped contract derived from baton-coupa client request sites and Coupa API documentation, accessed 2026-09-17 and 2026-12-30.",
     "license": { "name": "Apache License 2.0", "identifier": "Apache-2.0" }
   },
   "servers": [
@@ -85,7 +85,7 @@
       "put": {
         "summary": "Update a Coupa user",
         "operationId": "updateUser",
-        "description": "Updates status, roles, user groups, licenses, account groups, or content groups. The fields query parameter selects the response projection.",
+        "description": "Updates status, user attributes, roles, user groups, licenses, account groups, or content groups. Attributes that are not in the body keep their value. The fields query parameter selects the response projection; without it the response includes the approval limits.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "user_id", "in": "path", "required": true, "schema": { "type": "integer" } },
@@ -162,6 +162,29 @@
         "type": "object",
         "properties": { "code": { "type": "string" } }
       },
+      "ObjectReference": {
+        "type": "object",
+        "description": "Reference to a Coupa object by exactly one of id or name.",
+        "properties": { "id": { "type": "integer", "minimum": 1 }, "name": { "type": "string" } }
+      },
+      "ApprovalLimitReference": {
+        "type": "object",
+        "description": "Reference to an approval limit by name, or by amount and currency. Coupa answers 200 and ignores an unknown name.",
+        "properties": {
+          "name": { "type": "string" },
+          "amount": { "type": "number", "minimum": 0 },
+          "currency": { "$ref": "#/components/schemas/CurrencyReference" }
+        }
+      },
+      "ApprovalLimit": {
+        "type": ["object", "null"],
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "amount": { "type": "string" },
+          "currency": { "$ref": "#/components/schemas/CurrencyReference" }
+        }
+      },
       "CreateUserRequest": {
         "type": "object",
         "required": ["login", "email", "active"],
@@ -182,7 +205,17 @@
           "default-locale": { "type": "string", "maxLength": 10 },
           "default-account-type": { "$ref": "#/components/schemas/NamedReference" },
           "default-currency": { "$ref": "#/components/schemas/CurrencyReference" },
-          "custom-fields": { "type": "object", "additionalProperties": true }
+          "custom-fields": { "type": "object", "additionalProperties": true },
+          "expense-user": { "type": "boolean" },
+          "department": { "$ref": "#/components/schemas/NamedReference" },
+          "employee-payment-channel": { "type": "string" },
+          "default-address": { "$ref": "#/components/schemas/ObjectReference" },
+          "expense-self-approval-limit": { "$ref": "#/components/schemas/ApprovalLimitReference" },
+          "expense-approval-limit": { "$ref": "#/components/schemas/ApprovalLimitReference" },
+          "invoice-approval-limit": { "$ref": "#/components/schemas/ApprovalLimitReference" },
+          "requisition-approval-limit": { "$ref": "#/components/schemas/ApprovalLimitReference" },
+          "roles": { "type": "array", "items": { "$ref": "#/components/schemas/ObjectReference" } },
+          "content-groups": { "type": "array", "items": { "$ref": "#/components/schemas/ObjectReference" } }
         }
       },
       "UpdateUserRequest": {
@@ -193,7 +226,18 @@
           "roles": { "$ref": "#/components/schemas/ResourceIdList" },
           "user-groups": { "$ref": "#/components/schemas/ResourceIdList" },
           "account-groups": { "$ref": "#/components/schemas/ResourceIdList" },
-          "content-groups": { "$ref": "#/components/schemas/ResourceIdList" }
+          "content-groups": { "$ref": "#/components/schemas/ResourceIdList" },
+          "manager": { "$ref": "#/components/schemas/UserReference" },
+          "employee-number": { "type": "string", "maxLength": 255 },
+          "default-currency": { "$ref": "#/components/schemas/CurrencyReference" },
+          "default-account-type": { "$ref": "#/components/schemas/NamedReference" },
+          "default-address": { "$ref": "#/components/schemas/ObjectReference" },
+          "employee-payment-channel": { "type": "string" },
+          "expense-approval-limit": { "$ref": "#/components/schemas/ApprovalLimitReference" },
+          "invoice-approval-limit": { "$ref": "#/components/schemas/ApprovalLimitReference" },
+          "requisition-approval-limit": { "$ref": "#/components/schemas/ApprovalLimitReference" },
+          "purchasing-user": { "type": "boolean" },
+          "custom-fields": { "type": "object", "additionalProperties": true }
         },
         "additionalProperties": { "type": "boolean" }
       },
@@ -214,7 +258,11 @@
           "firstname": { "type": "string" },
           "lastname": { "type": "string" },
           "fullname": { "type": "string" },
-          "active": { "type": "boolean" }
+          "active": { "type": "boolean" },
+          "expense-self-approval-limit": { "$ref": "#/components/schemas/ApprovalLimit" },
+          "expense-approval-limit": { "$ref": "#/components/schemas/ApprovalLimit" },
+          "invoice-approval-limit": { "$ref": "#/components/schemas/ApprovalLimit" },
+          "requisition-approval-limit": { "$ref": "#/components/schemas/ApprovalLimit" }
         }
       }
     }
