@@ -126,7 +126,7 @@ Only the fields you map are sent to Coupa. The others keep their value. The acti
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `user_id` | user, required | The Coupa user to update: a user reference, or the user's numeric Coupa ID as text, such as `"42"`. The Coupa ID is the `id` field on `/api/users` |
+| `user_id` | string, required | The Coupa user's numeric ID as text, such as `"42"`, the `id` field on `/api/users` |
 | `manager_login` | string | Login of the user's manager in Coupa |
 | `employee_number` | string | Employee number, unique in Coupa |
 | `default_currency` | string | ISO currency code, such as `"CAD"` |
@@ -139,7 +139,6 @@ Only the fields you map are sent to Coupa. The others keep their value. The acti
 | `purchasing_user` | boolean | Whether the user has the Purchasing license |
 | `custom_fields` | map | Custom user field names and values, such as `{"cost-center": "CC-100"}`. Custom fields that are not in the map keep their value |
 
-- **User ID in automation expressions.** To pass a Coupa ID from an expression, use the reference form: `{"resource_type_id": "user", "resource_id": "42"}`. C1 reads a plain text value in an expression as the ID of a C1 account, not as a Coupa ID.
 - **Empty values.** An empty text, also inside `custom_fields`, leaves the attribute unchanged. The action cannot clear an attribute. An empty value inside an address or approval limit map, such as `{"name": ""}`, is an error.
 - **Invalid values.** A value of the wrong type or shape, or a call with no field to change, fails and nothing is sent to Coupa.
 - **Rejected values.** If Coupa rejects a value, such as a manager that doesn't exist, the action fails with Coupa's error message and no field changes. An address name that doesn't exist is rejected with an error about missing City, Country, Postal Code, and Line 1.

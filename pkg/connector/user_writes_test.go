@@ -606,10 +606,9 @@ func TestUpdateUserSchema(t *testing.T) {
 		kinds[argument.GetName()] = argument.GetField()
 		require.Equal(t, argument.GetName() == "user_id", argument.GetIsRequired())
 	}
-	user := &config.Field_ResourceIdField{ResourceIdField: &config.ResourceIdField{Rules: &config.ResourceIDRules{AllowedResourceTypeIds: []string{"user"}}}}
 	text, object := &config.Field_StringField{}, &config.Field_StringMapField{}
 	require.Equal(t, map[string]any{
-		"user_id": user, "manager_login": text, "employee_number": text, "default_currency": text, "default_account_type": text,
+		"user_id": text, "manager_login": text, "employee_number": text, "default_currency": text, "default_account_type": text,
 		"default_address": object, "employee_payment_channel": text, "expense_approval_limit": object, "invoice_approval_limit": object,
 		"requisition_approval_limit": object, "purchasing_user": &config.Field_BoolField{}, "custom_fields": object,
 	}, kinds)

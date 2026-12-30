@@ -43,12 +43,10 @@ var updateUserAction = &v2.BatonActionSchema{
 		{
 			Name:        argUserID,
 			DisplayName: "User ID",
-			Description: "The Coupa user to update",
-			Field: &config.Field_ResourceIdField{
-				ResourceIdField: &config.ResourceIdField{
-					Rules: &config.ResourceIDRules{AllowedResourceTypeIds: []string{userResourceType.Id}},
-				},
-			},
+			Description: "The numeric ID of the user to update",
+			// Not a resource reference field: C1 resolves text in one as the ID of a
+			// C1 account, so a Coupa ID would not reach the connector.
+			Field:      &config.Field_StringField{},
 			IsRequired: true,
 		},
 		stringArgument(argManagerLogin, "Manager login", "Login of the user's manager in Coupa"),

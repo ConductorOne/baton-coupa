@@ -107,7 +107,7 @@ Updates attributes of an existing user account in Coupa. Attributes that are not
 **Action Name:** `update_user`
 
 **Arguments** (at least one besides `user_id`):
-- `user_id` (required, user resource): The Coupa user's numeric ID as text (`"42"`) or as a number (`42`), or a reference to a synced user: `{"resource_type_id": "user", "resource_id": "42"}`
+- `user_id` (required, string): The Coupa user's numeric ID as text (for example `"42"`), as in `enable_user`
 - `manager_login` (string): Login of the user's manager in Coupa
 - `employee_number` (string)
 - `default_currency` (string): ISO currency code
@@ -128,7 +128,6 @@ Coupa can accept a request and ignore part of it:
 **Example:**
 ```bash
 baton-coupa --invoke-action update_user --invoke-action-args='{"user_id":"42","manager_login":"jane.manager","invoice_approval_limit":{"name":"Director"}}'
-baton-coupa --invoke-action update_user --invoke-action-args='{"user_id":{"resource_type_id":"user","resource_id":"42"},"purchasing_user":true}'
 ```
 
 # Contributing, Support and Issues
