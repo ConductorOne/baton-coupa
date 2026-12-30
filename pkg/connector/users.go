@@ -462,8 +462,14 @@ func (o *userBuilder) CreateAccount(
 			zap.Int("user_id", userResponse.ID), zap.Strings("fields", notApplied))
 	}
 	if len(unconfirmed) > 0 {
-		l.Warn("baton-coupa: user created, but the response does not confirm some approval limits; check them in Coupa",
+		l.Warn("baton-coupa: user created, but the response does not confirm some approval limits; check that they exist in Coupa",
 			zap.Int("user_id", userResponse.ID), zap.Strings("fields", unconfirmed))
+	}
+
+	purchasing := responseFlag(userResponse.PurchasingUser)
+	if createReq.PurchasingUser != nil && !*createReq.PurchasingUser && purchasing != nil && *purchasing {
+		l.Warn("baton-coupa: user created with the Purchasing license; Coupa assigns it when the user has no other license",
+			zap.Int("user_id", userResponse.ID), zap.Strings("fields", []string{accountFieldPurchasingUser}))
 	}
 
 	// Create the resource for the newly created user

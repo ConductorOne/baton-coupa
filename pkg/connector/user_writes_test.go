@@ -247,6 +247,14 @@ func TestCreateAccountWarnings(t *testing.T) {
 			nil,
 		},
 		{
+			"purchasing kept by Coupa",
+			map[string]any{"purchasing-user": false},
+			created + `,"purchasing-user":true}`,
+			[]string{`Coupa assigns it when the user has no other license","user_id":5,"fields":["purchasing-user"]`},
+		},
+		{"purchasing off applied", map[string]any{"purchasing-user": false}, created + `,"purchasing-user":false}`, nil},
+		{"purchasing not requested", nil, created + `,"purchasing-user":true}`, nil},
+		{
 			"ignored and unconfirmed limits",
 			map[string]any{
 				"invoice-approval-limit": map[string]any{"name": "Nope"}, "expense-approval-limit": map[string]any{"name": "Director"},
@@ -255,7 +263,7 @@ func TestCreateAccountWarnings(t *testing.T) {
 			created + `,"invoice-approval-limit":` + directorLimit + `,"requisition-approval-limit":"odd","expense-self-approval-limit":` + directorLimit + `}`,
 			[]string{
 				`did not apply some approval limits; check that they exist in Coupa","user_id":5,"fields":["invoice-approval-limit"]`,
-				`does not confirm some approval limits; check them in Coupa","user_id":5,"fields":["expense-approval-limit","requisition-approval-limit"]`,
+				`does not confirm some approval limits; check that they exist in Coupa","user_id":5,"fields":["expense-approval-limit","requisition-approval-limit"]`,
 			},
 		},
 	}
@@ -302,13 +310,13 @@ func TestUpdateUserBody(t *testing.T) {
 				"invoice_approval_limit": amountLimit(5000, "USD"), "requisition_approval_limit": map[string]any{"name": "5,000.00 USD"},
 				"purchasing_user": true, "custom_fields": map[string]any{"cost-center": "CC-1", "remote": false, "desk": 0, "blank": " ", "null": nil},
 			},
-			`{"id":42,"expense-approval-limit":` + directorLimit + `,"invoice-approval-limit":` + directorLimit + `,"requisition-approval-limit":` + directorLimit + `}`,
+			`{"id":42,"purchasing-user":true,"expense-approval-limit":` + directorLimit + `,"invoice-approval-limit":` + directorLimit + `,"requisition-approval-limit":` + directorLimit + `}`,
 			`{"manager":{"login":"jane"},"employee-number":"E1","default-currency":{"code":"CAD"},"default-account-type":{"name":"Corporate"},` +
 				`"default-address":{"id":7},"employee-payment-channel":"ERP","expense-approval-limit":{"name":"Director"},` +
 				`"invoice-approval-limit":{"amount":5000,"currency":{"code":"USD"}},"requisition-approval-limit":{"name":"5,000.00 USD"},` +
 				`"purchasing-user":true,"custom-fields":{"cost-center":"CC-1","desk":0,"remote":false}}`,
 		},
-		{"false", map[string]any{"purchasing_user": false}, `{"id":42}`, `{"purchasing-user":false}`},
+		{"purchasing off applied", map[string]any{"purchasing_user": false}, `{"id":42,"purchasing-user":false}`, `{"purchasing-user":false}`},
 		{
 			"zero amount",
 			map[string]any{"invoice_approval_limit": amountLimit(0, "USD")},
@@ -319,6 +327,12 @@ func TestUpdateUserBody(t *testing.T) {
 			"blank and null arguments are omitted",
 			map[string]any{"manager_login": "", "default_currency": " ", "default_address": nil, "custom_fields": map[string]any{}, "employee_number": "E1"},
 			`{"id":42}`,
+			`{"employee-number":"E1"}`,
+		},
+		{
+			"purchasing not requested",
+			map[string]any{"employee_number": "E1"},
+			`{"id":42,"purchasing-user":true}`,
 			`{"employee-number":"E1"}`,
 		},
 	}
@@ -383,7 +397,7 @@ func TestUpdateUserRejectsInvalidArguments(t *testing.T) {
 	require.Empty(t, requests)
 }
 
-func TestUpdateUserReportsLimits(t *testing.T) {
+func TestUpdateUserReportsIgnoredAttributes(t *testing.T) {
 	tests := []struct {
 		name        string
 		args        map[string]any
@@ -395,7 +409,7 @@ func TestUpdateUserReportsLimits(t *testing.T) {
 			"ignored limit with another field",
 			map[string]any{"employee_number": "E1", "invoice_approval_limit": map[string]any{"name": "Nope"}},
 			`{"invoice-approval-limit":` + directorLimit + `}`,
-			[]string{"did not apply invoice_approval_limit", "the other fields in the call were applied"},
+			[]string{"did not apply invoice_approval_limit", "Coupa accepted the rest of the call"},
 			[]string{"could not confirm"},
 		},
 		{
@@ -403,13 +417,13 @@ func TestUpdateUserReportsLimits(t *testing.T) {
 			map[string]any{"invoice_approval_limit": amountLimit(7000, "USD")},
 			`{"invoice-approval-limit":` + directorLimit + `}`,
 			[]string{"did not apply invoice_approval_limit"},
-			[]string{"other fields"},
+			[]string{"rest of the call"},
 		},
 		{
 			"limit missing from the response",
 			map[string]any{"employee_number": "E1", "expense_approval_limit": map[string]any{"name": "Director"}},
 			`{"id":42}`,
-			[]string{"could not confirm expense_approval_limit", "the other fields in the call were applied"},
+			[]string{"could not confirm expense_approval_limit", "check that the limit exists in Coupa", "Coupa accepted the rest of the call"},
 			[]string{"did not apply"},
 		},
 		{
@@ -419,8 +433,43 @@ func TestUpdateUserReportsLimits(t *testing.T) {
 				"requisition_approval_limit": map[string]any{"name": "Director"},
 			},
 			`{"expense-approval-limit":` + directorLimit + `,"invoice-approval-limit":null,"requisition-approval-limit":` + directorLimit + `}`,
-			[]string{"did not apply expense_approval_limit,", "could not confirm invoice_approval_limit ", "the other fields in the call were applied"},
+			[]string{"did not apply expense_approval_limit,", "could not confirm invoice_approval_limit ", "Coupa accepted the rest of the call"},
 			[]string{"requisition_approval_limit"},
+		},
+		{
+			"purchasing kept by Coupa",
+			map[string]any{"purchasing_user": false},
+			`{"id":42,"purchasing-user":true}`,
+			[]string{"did not apply purchasing_user", "keeps the Purchasing license when the user has no other license"},
+			[]string{"could not confirm", "rest of the call"},
+		},
+		{
+			"purchasing on not applied",
+			map[string]any{"purchasing_user": true},
+			`{"id":42,"purchasing-user":false}`,
+			[]string{"did not apply purchasing_user"},
+			[]string{"keeps the Purchasing license"},
+		},
+		{
+			"purchasing missing from the response",
+			map[string]any{"purchasing_user": false, "employee_number": "E1"},
+			`{"id":42}`,
+			[]string{"could not confirm purchasing_user", "Coupa accepted the rest of the call"},
+			[]string{"did not apply", "limit"},
+		},
+		{
+			"purchasing of an unexpected type",
+			map[string]any{"purchasing_user": false},
+			`{"id":42,"purchasing-user":"no"}`,
+			[]string{"could not confirm purchasing_user"},
+			[]string{"did not apply"},
+		},
+		{
+			"purchasing and a limit in one error",
+			map[string]any{"purchasing_user": false, "invoice_approval_limit": map[string]any{"name": "Nope"}},
+			`{"id":42,"purchasing-user":true}`,
+			[]string{"could not confirm invoice_approval_limit", "did not apply purchasing_user"},
+			[]string{"rest of the call"},
 		},
 	}
 	for _, test := range tests {
@@ -428,7 +477,7 @@ func TestUpdateUserReportsLimits(t *testing.T) {
 			c, _ := newFakeCoupa(t, http.StatusOK, test.response)
 			test.args["user_id"] = "42"
 			response, _, err := c.updateUser(context.Background(), profile(t, test.args))
-			require.Error(t, err)
+			require.Equal(t, codes.FailedPrecondition, status.Code(err))
 			require.Nil(t, response)
 			for _, text := range test.contains {
 				require.ErrorContains(t, err, text)

@@ -235,6 +235,16 @@ func unknownKeys[V any](fields map[string]*structpb.Value, known map[string]V) [
 	return unknown
 }
 
+// responseFlag reads a boolean of a user response. It returns nil when the
+// response does not carry it.
+func responseFlag(raw json.RawMessage) *bool {
+	var flag *bool
+	if len(raw) == 0 || json.Unmarshal(raw, &flag) != nil {
+		return nil
+	}
+	return flag
+}
+
 // limitCheck pairs a requested approval limit with the one Coupa returned.
 type limitCheck struct {
 	key       string

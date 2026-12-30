@@ -214,33 +214,64 @@ func (c *Connector) updateUser(ctx context.Context, args *structpb.Struct) (*str
 		return nil, annos, fmt.Errorf("baton-coupa: failed to update user %s: %w", userIdStr, err)
 	}
 
-	notApplied, unconfirmed := checkLimits([]limitCheck{
-		{argExpenseApprovalLimit, request.ExpenseApprovalLimit, response.ExpenseApprovalLimit},
-		{argInvoiceApprovalLimit, request.InvoiceApprovalLimit, response.InvoiceApprovalLimit},
-		{argRequisitionApprovalLimit, request.RequisitionApprovalLimit, response.RequisitionApprovalLimit},
-	})
-	if err := limitsError(userIdStr, notApplied, unconfirmed, len(set)); err != nil {
+	if err := updateResultError(userIdStr, request, response, len(set)); err != nil {
 		return nil, annos, err
 	}
 
 	return createActionResponse(true), annos, nil
 }
 
-// limitsError reports the limits that Coupa ignored, or may have ignored, in an
-// update it accepted. It returns nil when every requested limit was applied.
-func limitsError(userID string, notApplied, unconfirmed []string, setCount int) error {
+// updateResultError reports the attributes that Coupa ignored, or may have
+// ignored, in an update it accepted. It returns nil when the response shows
+// every requested approval limit and the requested Purchasing license.
+func updateResultError(
+	userID string,
+	request *client.UpdateUserAttributesRequest,
+	response *client.UpdateUserAttributesResponse,
+	setCount int,
+) error {
+	notApplied, unconfirmed := checkLimits([]limitCheck{
+		{argExpenseApprovalLimit, request.ExpenseApprovalLimit, response.ExpenseApprovalLimit},
+		{argInvoiceApprovalLimit, request.InvoiceApprovalLimit, response.InvoiceApprovalLimit},
+		{argRequisitionApprovalLimit, request.RequisitionApprovalLimit, response.RequisitionApprovalLimit},
+	})
+	affected := len(notApplied) + len(unconfirmed)
+
 	var problems []string
 	if len(notApplied) > 0 {
 		problems = append(problems, fmt.Sprintf("Coupa did not apply %s, check that the limit exists in Coupa", strings.Join(notApplied, ", ")))
 	}
 	if len(unconfirmed) > 0 {
-		problems = append(problems, fmt.Sprintf("could not confirm %s because the Coupa response does not include the limit", strings.Join(unconfirmed, ", ")))
+		problems = append(problems, fmt.Sprintf(
+			"could not confirm %s because the Coupa response does not include the limit, check that the limit exists in Coupa",
+			strings.Join(unconfirmed, ", "),
+		))
 	}
+
+	if request.PurchasingUser != nil {
+		purchasing := responseFlag(response.PurchasingUser)
+		var problem string
+		switch {
+		case purchasing == nil:
+			problem = fmt.Sprintf("could not confirm %s because the Coupa response does not include it", argPurchasingUser)
+		case *purchasing == *request.PurchasingUser:
+		case *purchasing:
+			problem = fmt.Sprintf("Coupa did not apply %s, it keeps the Purchasing license when the user has no other license", argPurchasingUser)
+		default:
+			problem = fmt.Sprintf("Coupa did not apply %s", argPurchasingUser)
+		}
+		if problem != "" {
+			problems = append(problems, problem)
+			affected++
+		}
+	}
+
 	if len(problems) == 0 {
 		return nil
 	}
-	if setCount > len(notApplied)+len(unconfirmed) {
-		problems = append(problems, "the other fields in the call were applied")
+	// Accepted is not the same as applied: Coupa also ignores unknown custom fields.
+	if setCount > affected {
+		problems = append(problems, "Coupa accepted the rest of the call")
 	}
 	return status.Errorf(codes.FailedPrecondition, "baton-coupa: update of user %s: %s", userID, strings.Join(problems, "; "))
 }

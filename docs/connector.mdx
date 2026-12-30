@@ -103,7 +103,7 @@ An approval limit takes either `name`, or `amount` and `currency`, but not both.
 
 #### How Coupa applies some values
 
-- **License flags.** If an account would be created with no license at all — for example, with **Purchasing user**, **Invoicing user**, and **Sourcing user** all mapped to `false` — Coupa assigns the Purchasing license anyway. To create a user without Purchasing, map at least one other license flag to `true`, such as **Expense user**.
+- **License flags.** If an account would be created with no license at all — for example, with **Purchasing user**, **Invoicing user**, and **Sourcing user** all mapped to `false` — Coupa assigns the Purchasing license anyway. To create a user without Purchasing, map at least one other license flag to `true`, such as **Expense user**. If you mapped **Purchasing user** to `false` and Coupa assigned the license, the connector logs a warning.
 - **Custom field names.** Coupa accepts either the hyphenated or the underscore form of a custom field name (for example `cost-center` or `cost_center`) and reports it in the hyphenated form. A name that doesn't match an existing custom user field is ignored without an error, so check the spelling against an existing user's `custom-fields` in the Coupa Users API.
 - **Approval limits.** Coupa accepts a request with a limit name that doesn't exist, ignores the limit, and applies the other fields. The connector compares the limits in Coupa's response with the requested ones. If they differ, or if the response doesn't include the limit, the account is still created and the connector logs a warning with the names of the fields.
 - **Approval limit names that are amounts.** A name such as `5,000.00 USD` can select a limit that has that amount and another name, such as `Director`. The connector treats that limit as applied.
@@ -142,7 +142,10 @@ Only the fields you map are sent to Coupa. The others keep their value. The acti
 - **Empty values.** An empty text, also inside `custom_fields`, leaves the attribute unchanged. The action cannot clear an attribute.
 - **Invalid values.** A value of the wrong type or shape, or a call with no field to change, fails and nothing is sent to Coupa.
 - **Rejected values.** If Coupa rejects a value, such as a manager that doesn't exist, the action fails with Coupa's error message and no field changes.
-- **Approval limits.** If Coupa ignores an approval limit, the action fails with an error that names the limit. The other fields in the call are applied. If Coupa's response doesn't include the limit, the error says that the limit could not be confirmed.
+- **Approval limits.** If Coupa ignores an approval limit, the action fails with an error that names the limit. If Coupa's response doesn't include the limit, the error says that the limit could not be confirmed. In both cases, check that the limit exists in Coupa.
+- **Purchasing license.** Coupa keeps the Purchasing license when the user has no other license. If you map `purchasing_user` to `false` for such a user, the action fails with an error that explains it.
+- **Rest of the call.** When the action fails because of an approval limit or `purchasing_user`, Coupa has already accepted the other fields in the call.
+- **Custom field names.** A custom field name that doesn't exist in Coupa is ignored without an error. Check the spelling against an existing user's `custom-fields` in the Coupa Users API.
 
 ## Gather Coupa credentials
 

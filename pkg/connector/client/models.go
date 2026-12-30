@@ -1,5 +1,7 @@
 package client
 
+import "encoding/json"
+
 type ResourceId struct {
 	Id int `json:"id"`
 }
@@ -233,8 +235,11 @@ type UpdateUserAttributesRequest struct {
 }
 
 // UpdateUserAttributesResponse holds the part of the updated user that tells
-// whether the requested approval limits were applied.
+// whether Coupa applied the attributes that it can ignore with a 200.
 type UpdateUserAttributesResponse struct {
+	// PurchasingUser is raw for the same reason as the approval limits.
+	PurchasingUser json.RawMessage `json:"purchasing-user"`
+
 	ApprovalLimitsResponse
 }
 
@@ -265,6 +270,9 @@ type CreateUserResponse struct {
 	Lastname  string `json:"lastname"`
 	Fullname  string `json:"fullname"`
 	Active    bool   `json:"active"`
+
+	// PurchasingUser is raw for the same reason as the approval limits.
+	PurchasingUser json.RawMessage `json:"purchasing-user"`
 
 	ApprovalLimitsResponse
 }

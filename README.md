@@ -121,7 +121,9 @@ Updates attributes of an existing user account in Coupa. Attributes that are not
 **Returns:**
 - `success` (boolean): `true` if the user was successfully updated
 
-Coupa accepts a request with an approval limit that it does not apply. In that case the action returns an error that names the limit; the other fields in the call were applied.
+Coupa can accept a request and ignore part of it:
+- If it does not apply an approval limit or `purchasing_user`, or its response does not confirm them, the action returns an error that names the field. Coupa has already accepted the rest of the call. `purchasing_user: false` is not applied when the user has no other license.
+- A custom field name that does not exist is ignored without an error.
 
 **Example:**
 ```bash
