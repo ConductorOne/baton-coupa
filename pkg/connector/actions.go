@@ -84,6 +84,11 @@ func (c *Connector) GlobalActions(ctx context.Context, registry actions.ActionRe
 		return err
 	}
 
+	err = registry.Register(ctx, updateUserAction, c.updateUser)
+	if err != nil {
+		return err
+	}
+
 	return nil
 }
 
