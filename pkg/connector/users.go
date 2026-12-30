@@ -39,6 +39,17 @@ const (
 	accountFieldDefaultAccountType   = "default-account-type"
 	accountFieldDefaultCurrency      = "default-currency"
 	accountFieldCustomFields         = "custom-fields"
+
+	accountFieldExpenseUser              = "expense-user"
+	accountFieldDepartment               = "department"
+	accountFieldEmployeePaymentChannel   = "employee-payment-channel"
+	accountFieldDefaultAddress           = "default-address"
+	accountFieldExpenseSelfApprovalLimit = "expense-self-approval-limit"
+	accountFieldExpenseApprovalLimit     = "expense-approval-limit"
+	accountFieldInvoiceApprovalLimit     = "invoice-approval-limit"
+	accountFieldRequisitionApprovalLimit = "requisition-approval-limit"
+	accountFieldRoles                    = "roles"
+	accountFieldContentGroups            = "content-groups"
 )
 
 type userBuilder struct {
@@ -327,7 +338,7 @@ func newCreateUserRequest(accountInfo *v2.AccountInfo) (*client.CreateUserReques
 		return nil, status.Error(codes.InvalidArgument, "baton-coupa: email is required")
 	}
 
-	return &client.CreateUserRequest{
+	request := &client.CreateUserRequest{
 		Login:                login,
 		Email:                email,
 		Firstname:            profileString(accountFieldFirstname),
@@ -345,7 +356,51 @@ func newCreateUserRequest(accountInfo *v2.AccountInfo) (*client.CreateUserReques
 		DefaultAccountType:   namedReference(profileIdentifier(accountFieldDefaultAccountType)),
 		DefaultCurrency:      currencyReference(profileIdentifier(accountFieldDefaultCurrency)),
 		CustomFields:         profileMap(accountFieldCustomFields),
-	}, nil
+	}
+	if err := setExtendedAttributes(request, profileFields); err != nil {
+		return nil, err
+	}
+	return request, nil
+}
+
+// setExtendedAttributes maps the fields that reject a malformed value. The
+// fields read by newCreateUserRequest ignore it instead, and existing account
+// mappings may depend on that.
+func setExtendedAttributes(request *client.CreateUserRequest, fields userFields) error {
+	var err error
+	if request.ExpenseUser, err = fields.boolean(accountFieldExpenseUser); err != nil {
+		return err
+	}
+	department, err := fields.text(accountFieldDepartment)
+	if err != nil {
+		return err
+	}
+	if department != "" {
+		request.Department = &client.NamedReference{Name: department}
+	}
+	if request.EmployeePaymentChannel, err = fields.text(accountFieldEmployeePaymentChannel); err != nil {
+		return err
+	}
+	if request.DefaultAddress, err = fields.address(accountFieldDefaultAddress); err != nil {
+		return err
+	}
+	if request.ExpenseSelfApprovalLimit, err = fields.approvalLimit(accountFieldExpenseSelfApprovalLimit); err != nil {
+		return err
+	}
+	if request.ExpenseApprovalLimit, err = fields.approvalLimit(accountFieldExpenseApprovalLimit); err != nil {
+		return err
+	}
+	if request.InvoiceApprovalLimit, err = fields.approvalLimit(accountFieldInvoiceApprovalLimit); err != nil {
+		return err
+	}
+	if request.RequisitionApprovalLimit, err = fields.approvalLimit(accountFieldRequisitionApprovalLimit); err != nil {
+		return err
+	}
+	if request.Roles, err = fields.references(accountFieldRoles, false); err != nil {
+		return err
+	}
+	request.ContentGroups, err = fields.references(accountFieldContentGroups, true)
+	return err
 }
 
 // CreateAccount creates a new user account in Coupa.
@@ -361,6 +416,12 @@ func (o *userBuilder) CreateAccount(
 	error,
 ) {
 	l := ctxzap.Extract(ctx)
+
+	// A key outside the schema is never read. Without this warning a mapping such
+	// as "manager" instead of "manager.login" is lost silently.
+	if unknown := unknownKeys(accountInfo.GetProfile().GetFields(), accountCreationFields()); len(unknown) > 0 {
+		l.Warn("baton-coupa: ignoring profile fields that the account creation schema does not include", zap.Strings("fields", unknown))
+	}
 
 	createReq, err := newCreateUserRequest(accountInfo)
 	if err != nil {
@@ -387,6 +448,34 @@ func (o *userBuilder) CreateAccount(
 		zap.String("login", userResponse.Login),
 		zap.String("email", userResponse.Email),
 	)
+
+	// The account already exists, so an ignored limit is not an error: a retry
+	// would try to create the account again.
+	notApplied, unconfirmed := checkLimits([]limitCheck{
+		{accountFieldExpenseSelfApprovalLimit, createReq.ExpenseSelfApprovalLimit, userResponse.ExpenseSelfApprovalLimit},
+		{accountFieldExpenseApprovalLimit, createReq.ExpenseApprovalLimit, userResponse.ExpenseApprovalLimit},
+		{accountFieldInvoiceApprovalLimit, createReq.InvoiceApprovalLimit, userResponse.InvoiceApprovalLimit},
+		{accountFieldRequisitionApprovalLimit, createReq.RequisitionApprovalLimit, userResponse.RequisitionApprovalLimit},
+	})
+	if len(notApplied) > 0 {
+		l.Warn("baton-coupa: user created, but Coupa did not apply some approval limits; check that they exist in Coupa",
+			zap.Int("user_id", userResponse.ID), zap.Strings("fields", notApplied))
+	}
+	if len(unconfirmed) > 0 {
+		l.Warn("baton-coupa: user created, but the response does not confirm some approval limits; check that they exist in Coupa",
+			zap.Int("user_id", userResponse.ID), zap.Strings("fields", unconfirmed))
+	}
+
+	purchasing := responseFlag(userResponse.PurchasingUser)
+	if createReq.PurchasingUser != nil && !*createReq.PurchasingUser && purchasing != nil && *purchasing {
+		l.Warn("baton-coupa: user created with the Purchasing license; Coupa assigns it when the user has no other license",
+			zap.Int("user_id", userResponse.ID), zap.Strings("fields", []string{accountFieldPurchasingUser}))
+	}
+
+	if missing, _ := missingCustomFields(createReq.CustomFields, userResponse.CustomFields); len(missing) > 0 {
+		l.Warn("baton-coupa: user created, but Coupa ignored some custom fields; check that the names exist in Coupa",
+			zap.Int("user_id", userResponse.ID), zap.Strings("custom_fields", missing))
+	}
 
 	// Create the resource for the newly created user
 	newUser := &client.User{

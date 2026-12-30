@@ -56,6 +56,41 @@ func (c *Client) UpdateUser(
 	return &userResponse, rateLimit, nil
 }
 
+// UpdateUserAttributes updates only the attributes set in the request. The path
+// has no fields projection because the response must include the attributes that
+// Coupa can ignore. It needs the core.user.write scope, already in ScopesReadWrite.
+// https://docs.coupa.com/en/developer-documentation/the-coupa-core-api/resources/reference-data-resources/users-api-users
+func (c *Client) UpdateUserAttributes(
+	ctx context.Context,
+	userId int,
+	request *UpdateUserAttributesRequest,
+) (
+	*UpdateUserAttributesResponse,
+	*v2.RateLimitDescription,
+	error,
+) {
+	err := c.Initialize(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var userResponse UpdateUserAttributesResponse
+
+	response, rateLimit, err := c.doRestRequest(
+		ctx,
+		http.MethodPut,
+		c.baseUrl.JoinPath(fmt.Sprintf(updateUserPath, userId)),
+		request,
+		&userResponse,
+	)
+	if err != nil {
+		return nil, rateLimit, err
+	}
+	defer response.Body.Close()
+
+	return &userResponse, rateLimit, nil
+}
+
 // CreateUser creates a new user in Coupa.
 // https://compass.coupa.com/en-us/products/product-documentation/integration-technical-documentation/the-coupa-core-api/resources/reference-data-resources/users-api-(users)
 func (c *Client) CreateUser(

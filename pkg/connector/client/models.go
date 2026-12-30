@@ -1,5 +1,7 @@
 package client
 
+import "encoding/json"
+
 type ResourceId struct {
 	Id int `json:"id"`
 }
@@ -202,6 +204,68 @@ type CreateUserRequest struct {
 	DefaultAccountType   *NamedReference    `json:"default-account-type,omitempty"`
 	DefaultCurrency      *CurrencyReference `json:"default-currency,omitempty"`
 	CustomFields         map[string]any     `json:"custom-fields,omitempty"`
+
+	ExpenseUser              *bool                   `json:"expense-user,omitempty"`
+	Department               *NamedReference         `json:"department,omitempty"`
+	EmployeePaymentChannel   string                  `json:"employee-payment-channel,omitempty"`
+	DefaultAddress           *ObjectReference        `json:"default-address,omitempty"`
+	ExpenseSelfApprovalLimit *ApprovalLimitReference `json:"expense-self-approval-limit,omitempty"`
+	ExpenseApprovalLimit     *ApprovalLimitReference `json:"expense-approval-limit,omitempty"`
+	InvoiceApprovalLimit     *ApprovalLimitReference `json:"invoice-approval-limit,omitempty"`
+	RequisitionApprovalLimit *ApprovalLimitReference `json:"requisition-approval-limit,omitempty"`
+	Roles                    []ObjectReference       `json:"roles,omitempty"`
+	ContentGroups            []ObjectReference       `json:"content-groups,omitempty"`
+}
+
+// UpdateUserAttributesRequest is a partial update of a Coupa user. Coupa keeps
+// every attribute that is not in the body, so every field is omitted when unset.
+// Do not add Active here: UpdateUserRequest always sends it.
+type UpdateUserAttributesRequest struct {
+	Manager                  *UserReference          `json:"manager,omitempty"`
+	EmployeeNumber           string                  `json:"employee-number,omitempty"`
+	DefaultCurrency          *CurrencyReference      `json:"default-currency,omitempty"`
+	DefaultAccountType       *NamedReference         `json:"default-account-type,omitempty"`
+	DefaultAddress           *ObjectReference        `json:"default-address,omitempty"`
+	EmployeePaymentChannel   string                  `json:"employee-payment-channel,omitempty"`
+	ExpenseApprovalLimit     *ApprovalLimitReference `json:"expense-approval-limit,omitempty"`
+	InvoiceApprovalLimit     *ApprovalLimitReference `json:"invoice-approval-limit,omitempty"`
+	RequisitionApprovalLimit *ApprovalLimitReference `json:"requisition-approval-limit,omitempty"`
+	PurchasingUser           *bool                   `json:"purchasing-user,omitempty"`
+	CustomFields             map[string]any          `json:"custom-fields,omitempty"`
+}
+
+// UpdateUserAttributesResponse holds the part of the updated user that tells
+// whether Coupa applied the attributes that it can ignore with a 200.
+type UpdateUserAttributesResponse struct {
+	// Raw for the same reason as the approval limits.
+	PurchasingUser json.RawMessage `json:"purchasing-user"`
+	CustomFields   json.RawMessage `json:"custom-fields"`
+
+	ApprovalLimitsResponse
+}
+
+// ApprovalLimitReference points at a Coupa approval limit, either by name or by
+// amount and currency. Amount is a json.Number so that it is sent as written.
+type ApprovalLimitReference struct {
+	Name     string             `json:"name,omitempty"`
+	Amount   json.Number        `json:"amount,omitempty"`
+	Currency *CurrencyReference `json:"currency,omitempty"`
+}
+
+// ApprovalLimitsResponse carries the approval limits of a user response. They
+// are kept raw because the write has already happened when they are read: an
+// unexpected shape must not turn a successful write into a decoding error.
+type ApprovalLimitsResponse struct {
+	ExpenseSelfApprovalLimit json.RawMessage `json:"expense-self-approval-limit"`
+	ExpenseApprovalLimit     json.RawMessage `json:"expense-approval-limit"`
+	InvoiceApprovalLimit     json.RawMessage `json:"invoice-approval-limit"`
+	RequisitionApprovalLimit json.RawMessage `json:"requisition-approval-limit"`
+}
+
+// ObjectReference points at a Coupa object by ID or by name.
+type ObjectReference struct {
+	ID   int    `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
 }
 
 type UserReference struct {
@@ -225,4 +289,10 @@ type CreateUserResponse struct {
 	Lastname  string `json:"lastname"`
 	Fullname  string `json:"fullname"`
 	Active    bool   `json:"active"`
+
+	// Raw for the same reason as the approval limits.
+	PurchasingUser json.RawMessage `json:"purchasing-user"`
+	CustomFields   json.RawMessage `json:"custom-fields"`
+
+	ApprovalLimitsResponse
 }
