@@ -49,6 +49,8 @@ func (d *Connector) Metadata(ctx context.Context) (*v2.ConnectorMetadata, error)
 	}, nil
 }
 
+const approvalLimitDescription = `Existing Coupa approval limit, by name or by amount and currency: {"name": "Director"} or {"amount": 25000, "currency": {"code": "USD"}}.`
+
 func accountCreationFields() map[string]*v2.ConnectorAccountCreationSchema_Field {
 	stringField := func(name, description, placeholder string, order int32) *v2.ConnectorAccountCreationSchema_Field {
 		return &v2.ConnectorAccountCreationSchema_Field{
@@ -68,6 +70,26 @@ func accountCreationFields() map[string]*v2.ConnectorAccountCreationSchema_Field
 			Order:       order,
 			Field: &v2.ConnectorAccountCreationSchema_Field_BoolField{
 				BoolField: &v2.ConnectorAccountCreationSchema_BoolField{},
+			},
+		}
+	}
+	mapField := func(name, description string, order int32) *v2.ConnectorAccountCreationSchema_Field {
+		return &v2.ConnectorAccountCreationSchema_Field{
+			DisplayName: name,
+			Description: description,
+			Order:       order,
+			Field: &v2.ConnectorAccountCreationSchema_Field_MapField{
+				MapField: &v2.ConnectorAccountCreationSchema_MapField{},
+			},
+		}
+	}
+	listField := func(name, description string, order int32) *v2.ConnectorAccountCreationSchema_Field {
+		return &v2.ConnectorAccountCreationSchema_Field{
+			DisplayName: name,
+			Description: description,
+			Order:       order,
+			Field: &v2.ConnectorAccountCreationSchema_Field_StringListField{
+				StringListField: &v2.ConnectorAccountCreationSchema_StringListField{},
 			},
 		}
 	}
@@ -138,6 +160,16 @@ func accountCreationFields() map[string]*v2.ConnectorAccountCreationSchema_Field
 				MapField: &v2.ConnectorAccountCreationSchema_MapField{},
 			},
 		},
+		accountFieldExpenseUser:              boolField("Expense user", "Assign a Coupa Expense license during account creation.", 17),
+		accountFieldDepartment:               stringField("Department", "Name of an existing Coupa department.", "Finance", 18),
+		accountFieldEmployeePaymentChannel:   stringField("Employee payment channel", "Coupa payment channel: ERP or CoupaPay.", "ERP", 19),
+		accountFieldDefaultAddress:           mapField("Default address", `Coupa address, by ID or name: {"id": 7} or {"name": "HQ"}.`, 20),
+		accountFieldExpenseSelfApprovalLimit: mapField("Expense self-approval limit", approvalLimitDescription, 21),
+		accountFieldExpenseApprovalLimit:     mapField("Expense approval limit", approvalLimitDescription, 22),
+		accountFieldInvoiceApprovalLimit:     mapField("Invoice approval limit", approvalLimitDescription, 23),
+		accountFieldRequisitionApprovalLimit: mapField("Requisition approval limit", approvalLimitDescription, 24),
+		accountFieldRoles:                    listField("Roles", `IDs of the Coupa roles to assign during account creation: ["10", "10009"].`, 25),
+		accountFieldContentGroups:            listField("Content groups", `IDs or names of the Coupa content groups to assign during account creation: ["1", "Everyone"].`, 26),
 	}
 	return fields
 }

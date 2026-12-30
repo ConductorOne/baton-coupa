@@ -25,6 +25,9 @@ func TestMetadataAccountCreationSchema(t *testing.T) {
 			accountFieldPurchasingUser, accountFieldInvoicingUser, accountFieldSourcingUser,
 			accountFieldAccountSecurityType, accountFieldAuthenticationMethod, accountFieldDefaultLocale,
 			accountFieldDefaultAccountType, accountFieldDefaultCurrency, accountFieldCustomFields,
+			accountFieldExpenseUser, accountFieldDepartment, accountFieldEmployeePaymentChannel, accountFieldDefaultAddress,
+			accountFieldExpenseSelfApprovalLimit, accountFieldExpenseApprovalLimit, accountFieldInvoiceApprovalLimit,
+			accountFieldRequisitionApprovalLimit, accountFieldRoles, accountFieldContentGroups,
 		},
 		slices.Collect(maps.Keys(fieldMap)),
 	)
@@ -33,7 +36,7 @@ func TestMetadataAccountCreationSchema(t *testing.T) {
 	for key, field := range fieldMap {
 		require.NotEmpty(t, field.GetDisplayName(), "field %s is missing a display name", key)
 		require.NotEmpty(t, field.GetDescription(), "field %s is missing a description", key)
-		require.True(t, field.GetStringField() != nil || field.GetBoolField() != nil || field.GetIntField() != nil || field.GetMapField() != nil, "field %s has no supported type", key)
+		require.NotNil(t, field.GetField(), "field %s has no type", key)
 
 		require.NotContains(t, orders, field.GetOrder(), "field %s reuses an order", key)
 		orders[field.GetOrder()] = key
