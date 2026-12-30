@@ -49,7 +49,8 @@ func (d *Connector) Metadata(ctx context.Context) (*v2.ConnectorMetadata, error)
 	}, nil
 }
 
-const approvalLimitDescription = `Existing Coupa approval limit, by name or by amount and currency: {"name": "Director"} or {"amount": 25000, "currency": {"code": "USD"}}.`
+const approvalLimitDescription = `Coupa approval limit, by existing name or by amount and currency: {"name": "Director"} or {"amount": 25000, "currency": {"code": "USD"}}. ` +
+	`Check the amount: Coupa can create a new limit for an amount it does not have.`
 
 func accountCreationFields() map[string]*v2.ConnectorAccountCreationSchema_Field {
 	stringField := func(name, description, placeholder string, order int32) *v2.ConnectorAccountCreationSchema_Field {
