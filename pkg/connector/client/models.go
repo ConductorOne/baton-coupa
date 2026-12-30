@@ -202,6 +202,46 @@ type CreateUserRequest struct {
 	DefaultAccountType   *NamedReference    `json:"default-account-type,omitempty"`
 	DefaultCurrency      *CurrencyReference `json:"default-currency,omitempty"`
 	CustomFields         map[string]any     `json:"custom-fields,omitempty"`
+
+	ExpenseUser              *bool                   `json:"expense-user,omitempty"`
+	Department               *NamedReference         `json:"department,omitempty"`
+	EmployeePaymentChannel   string                  `json:"employee-payment-channel,omitempty"`
+	DefaultAddress           *ObjectReference        `json:"default-address,omitempty"`
+	ExpenseSelfApprovalLimit *ApprovalLimitReference `json:"expense-self-approval-limit,omitempty"`
+	ExpenseApprovalLimit     *ApprovalLimitReference `json:"expense-approval-limit,omitempty"`
+	InvoiceApprovalLimit     *ApprovalLimitReference `json:"invoice-approval-limit,omitempty"`
+	RequisitionApprovalLimit *ApprovalLimitReference `json:"requisition-approval-limit,omitempty"`
+	Roles                    []ObjectReference       `json:"roles,omitempty"`
+	ContentGroups            []ObjectReference       `json:"content-groups,omitempty"`
+}
+
+// UpdateUserAttributesRequest is a partial update of a Coupa user. Coupa keeps
+// every attribute that is not in the body, so every field is omitted when unset.
+// Do not add Active here: UpdateUserRequest always sends it.
+type UpdateUserAttributesRequest struct {
+	Manager                  *UserReference          `json:"manager,omitempty"`
+	EmployeeNumber           string                  `json:"employee-number,omitempty"`
+	DefaultCurrency          *CurrencyReference      `json:"default-currency,omitempty"`
+	DefaultAccountType       *NamedReference         `json:"default-account-type,omitempty"`
+	DefaultAddress           *ObjectReference        `json:"default-address,omitempty"`
+	EmployeePaymentChannel   string                  `json:"employee-payment-channel,omitempty"`
+	ExpenseApprovalLimit     *ApprovalLimitReference `json:"expense-approval-limit,omitempty"`
+	InvoiceApprovalLimit     *ApprovalLimitReference `json:"invoice-approval-limit,omitempty"`
+	RequisitionApprovalLimit *ApprovalLimitReference `json:"requisition-approval-limit,omitempty"`
+	PurchasingUser           *bool                   `json:"purchasing-user,omitempty"`
+	CustomFields             map[string]any          `json:"custom-fields,omitempty"`
+}
+
+// UpdateUserAttributesResponse holds the part of the updated user that tells
+// whether the requested approval limits were applied.
+type UpdateUserAttributesResponse struct {
+	ApprovalLimitsResponse
+}
+
+// ObjectReference points at a Coupa object by ID or by name.
+type ObjectReference struct {
+	ID   int    `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
 }
 
 type UserReference struct {
@@ -225,4 +265,6 @@ type CreateUserResponse struct {
 	Lastname  string `json:"lastname"`
 	Fullname  string `json:"fullname"`
 	Active    bool   `json:"active"`
+
+	ApprovalLimitsResponse
 }
